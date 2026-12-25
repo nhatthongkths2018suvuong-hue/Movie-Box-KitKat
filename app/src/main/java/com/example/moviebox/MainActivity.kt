@@ -248,14 +248,54 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupPlayer() = buildPlayer(false)
 
+    // Box 4.4 thường câm khi nhận PCM nhiều kênh: trộn mọi âm thanh đã giải mã xuống tối đa 2 kênh.
+    // Chế độ truyền thẳng (AC3/DTS nguyên gốc) không đi qua bước này.
+    private fun stereoSink(): DefaultAudioSink {
+        val mixer = androidx.media3.common.audio.ChannelMixingAudioProcessor()
+        for (n in 1..8) {
+            val out = min(n, 2)
+            val m = FloatArray(n * out)
+            if (n <= 2) {
+                for (i in 0 until n) m[i * out + i] = 1f
+            } else {
+                // Thứ tự kênh: trước trái, trước phải, rồi giữa / trầm / vòm
+                val layout = when (n) {
+                    3 -> "LRC"
+                    4 -> "LRlr"
+                    5 -> "LRClr"
+                    6 -> "LRCSlr"
+                    7 -> "LRCSClr"
+                    else -> "LRCSlrlr"
+                }
+                layout.forEachIndexed { i, ch ->
+                    val (l, r) = when (ch) {
+                        'L' -> 0.6f to 0f
+                        'R' -> 0f to 0.6f
+                        'C' -> 0.42f to 0.42f
+                        'S' -> 0.2f to 0.2f
+                        'l' -> 0.42f to 0f
+                        else -> 0f to 0.42f
+                    }
+                    m[i * 2] = l
+                    m[i * 2 + 1] = r
+                }
+            }
+            mixer.putChannelMixingMatrix(androidx.media3.common.audio.ChannelMixingMatrix(n, out, m))
+        }
+        return DefaultAudioSink.Builder(this).setAudioProcessors(arrayOf(mixer)).build()
+    }
+
     // Mặc định dùng bộ giải mã của máy. Bộ FFmpeg chỉ được bật khi video có âm thanh mà máy không giải mã được.
     private fun buildPlayer(withFfmpeg: Boolean) {
-        val base = DefaultRenderersFactory(this)
+        val factory = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean) = stereoSink()
+        }
+        val base = factory
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
             .setEnableDecoderFallback(true)
         val rf: RenderersFactory = if (!withFfmpeg) base else RenderersFactory { handler, videoL, audioL, textOut, metaOut ->
             val list = base.createRenderers(handler, videoL, audioL, textOut, metaOut).toMutableList()
-            val ff = FfmpegAudioRenderer(handler, audioL, DefaultAudioSink.Builder(this).build())
+            val ff = FfmpegAudioRenderer(handler, audioL, stereoSink())
             // Đặt trước bộ giải mã âm thanh của máy để video AC3/DTS... dùng FFmpeg
             val idx = list.indexOfFirst { it.trackType == C.TRACK_TYPE_AUDIO }
             list.add(if (idx >= 0) idx else list.size, ff)
