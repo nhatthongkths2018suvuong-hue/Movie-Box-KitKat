@@ -282,7 +282,10 @@ class MainActivity : AppCompatActivity() {
             }
             mixer.putChannelMixingMatrix(androidx.media3.common.audio.ChannelMixingMatrix(n, out, m))
         }
-        return DefaultAudioSink.Builder(this).setAudioProcessors(arrayOf(mixer)).build()
+        val builder = DefaultAudioSink.Builder(this)
+        // Chỉ trộn xuống stereo trên Android cũ; máy mới giữ nguyên 5.1/7.1
+        if (android.os.Build.VERSION.SDK_INT < 21) builder.setAudioProcessors(arrayOf(mixer))
+        return builder.build()
     }
 
     // Mặc định dùng bộ giải mã của máy. Bộ FFmpeg chỉ được bật khi video có âm thanh mà máy không giải mã được.
@@ -1051,3 +1054,4 @@ class MainActivity : AppCompatActivity() {
         }
     }
 }
+
