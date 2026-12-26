@@ -499,6 +499,25 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- Phím điều khiển ----------
 
+    // Toàn màn hình: ẩn thanh trạng thái và điều hướng (vuốt từ mép sẽ hiện tạm rồi tự ẩn)
+    @Suppress("DEPRECATION")
+    private fun applySystemUi() {
+        window.decorView.systemUiVisibility = if (fullscreen) {
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        } else View.SYSTEM_UI_FLAG_VISIBLE
+    }
+
+    // Hộp thoại, chuyển app... có thể làm thanh hệ thống hiện lại
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && fullscreen) applySystemUi()
+    }
+
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         if (fullscreen && !osdVisible) {
             val code = e.keyCode
@@ -547,6 +566,7 @@ class MainActivity : AppCompatActivity() {
     private fun enterFullscreen() {
         if (fullscreen) return
         fullscreen = true
+        applySystemUi()
         osdVisible = false
         rightPanel.visibility = View.GONE
         divider.visibility = View.GONE
@@ -570,6 +590,7 @@ class MainActivity : AppCompatActivity() {
         updatePlayIcon()
         hideOsd()
         fullscreen = false
+        applySystemUi()
         startTicker()
         updateSubtitle()
         root.removeView(controls)
